@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Corner Compare</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,sans-serif;background:#0d1117;color:#c9d1d9;min-height:100vh;padding:40px 20px}
+h1{color:#58a6ff;margin-bottom:4px}
+.subtitle{color:#8b949e;margin-bottom:24px}
+.section{max-width:1200px;margin:0 auto 40px}
+.bar{display:flex;gap:12px;margin-bottom:20px;flex-wrap:wrap}
+input[type=text]{flex:1;min-width:300px;background:#161b22;border:1px solid #30363d;color:#c9d1d9;padding:10px 14px;border-radius:8px;font-size:14px;font-family:monospace}
+input[type=text]:focus{outline:none;border-color:#58a6ff}
+button{background:#238636;color:#fff;border:none;padding:10px 20px;border-radius:8px;font-size:14px;cursor:pointer;font-weight:600}
+button:hover{background:#2ea043}
+.stats{display:flex;gap:16px;margin-bottom:24px;flex-wrap:wrap}
+.stat{background:#161b22;border:1px solid #30363d;border-radius:8px;padding:12px 20px}
+.stat .num{font-size:24px;font-weight:700;color:#58a6ff}
+.stat .label{font-size:11px;color:#8b949e;margin-top:2px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.card{background:#161b22;border:1px solid #30363d;border-radius:10px;overflow:hidden;transition:.2s;cursor:pointer}
+.card:hover{border-color:#58a6ff;transform:translateY(-2px)}
+.card img{width:100%;aspect-ratio:1;object-fit:contain;background:#010409}
+.card .info{padding:6px 8px}
+.card .name{font-size:10px;font-family:monospace;color:#c9d1d9;word-break:break-all}
+.card .angle{font-size:10px;color:#8b949e;margin-top:2px}
+.empty{text-align:center;color:#8b949e;padding:60px 20px}
+.spinner{margin:20px auto;display:none}
+.spinner div{width:28px;height:28px;border:3px solid #30363d;border-top-color:#58a6ff;border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.status{margin-top:16px;font-family:monospace;font-size:12px;white-space:pre-wrap;color:#8b949e;max-width:100%}
+.match-row{display:flex;align-items:center;gap:16px;padding:12px;background:#161b22;border:1px solid #30363d;border-radius:8px;margin-bottom:8px}
+.match-row img{width:72px;height:72px;border-radius:6px;object-fit:contain;flex-shrink:0;background:#010409}
+.match-row .info{flex:1}
+.match-row .txid{font-family:monospace;font-size:12px;color:#58a6ff;word-break:break-all}
+.match-row .scores{display:flex;gap:16px;font-size:12px;flex-wrap:wrap}
+.match-row .score{color:#8b949e}
+.match-row .score .val{color:#c9d1d9;font-weight:600}
+.match-row .score.good .val{color:#3fb950}
+.match-row .score.warn .val{color:#d29922}
+</style>
+</head>
+<body>
+<div class="section">
+<h1>CORNER Compare</h1>
+<p class="subtitle">Onchain card corner image fingerprinting & comparison</p>
+
+<div class="bar">
+  <input type="text" id="txid" placeholder="Enter CORNER txid to process and compare...">
+  <button onclick="processTxid()">Process</button>
+</div>
+
+<div class="spinner" id="spin"><div></div></div>
+<div class="status" id="status"></div>
+<div id="results"></div>
+</div>
+
+<div class="section">
+<div class="stats" id="stats"></div>
+<h2 style="color:#c9d1d9;font-size:16px;margin-bottom:16px">Indexed Images</h2>
+<div class="grid" id="grid"></div>
+</div>
+
+<script>
+function loadResults(){
+  Promise.all([
+    fetch('/api/results').then(r=>r.json()),
+    fetch('/api/ledger').then(r=>r.json())
+  ]).then(([results, ledger])=>{
+    const txids=Object.keys(results)
+    const indexed=txids.filter(t=>results[t]&&results[t].success)
+    const ledgerMap={}
+    for(const e of ledger) ledgerMap[e.txid]=e
+    const unprocessed=ledger.filter(e=>!results[e.txid])
+    document.getElementById('stats').innerHTML=`
+      <div class="stat"><div class="num">${ledger.length}</div><div class="label">Onchain</div></div>
+      <div class="stat"><div class="num">${indexed.length}</div><div class="label">Fingerprinted</div></div>
+      <div class="stat"><div class="num">${unprocessed.length}</div><div class="label">Unprocessed</div></div>
+    `
+    if(!indexed.length&&!unprocessed.length){document.getElementById('grid').innerHTML='<div class="empty">No images indexed yet.</div>';return}
+    let html=unprocessed.map(e=>{
+      return `<div class="card" style="border-color:#d29922" onclick="processTxidDirect('${e.txid}')">
+        <img src="/api/onchain/${e.txid}" loading="lazy" onerror="this.style.opacity=0.1" style="opacity:0.6">
+        <div class="info">
+          <div class="name">${e.file||e.txid.slice(0,16)+'...'}</div>
+          <div class="angle">unprocessed</div>
+        </div>
+      </div>`
+    }).join('')
+    indexed.sort((a,b)=>(ledgerMap[b]?.uploadedAt||'').localeCompare(ledgerMap[a]?.uploadedAt||''))
+    html+=indexed.map(t=>{
+      const r=results[t]
+      const angle=r.screen_angle!=null?r.screen_angle.toFixed(1)+'°':'?'
+      return `<div class="card" onclick="compare('${t}')">
+        <img src="/api/onchain/${t}" loading="lazy" onerror="this.style.opacity=0.1">
+        <div class="info">
+          <div class="name">${r.file||t.slice(0,16)+'...'}</div>
+          <div class="angle">${angle} · snr ${(r.snr||0).toFixed(1)}</div>
+        </div>
+      </div>`
+    }).join('')
+    document.getElementById('grid').innerHTML=html
+  })
+}
+
+function processTxid(){
+  const txid=document.getElementById('txid').value.trim()
+  if(!txid)return
+  processTxidDirect(txid)
+}
+
+function processTxidDirect(txid){
+  document.getElementById('txid').value=txid
+  document.getElementById('spin').style.display='block'
+  document.getElementById('status').textContent='Processing...'
+  document.getElementById('results').innerHTML=''
+  fetch('/api/process/'+txid,{method:'POST'}).then(r=>r.json()).then(d=>{
+    document.getElementById('spin').style.display='none'
+    document.getElementById('status').textContent=d.output||d.error||d.status
+    loadResults()
+    if(d.status==='ok'||d.status==='already_indexed')compare(txid)
+  }).catch(e=>{
+    document.getElementById('spin').style.display='none'
+    document.getElementById('status').textContent='Error: '+e
+  })
+}
+
+function compare(txid){
+  document.getElementById('results').innerHTML='<div class="spinner"><div></div></div>'
+  fetch('/api/compare/'+txid).then(r=>r.json()).then(d=>{
+    if(d.error){document.getElementById('results').innerHTML='<div class="empty">'+d.error+'</div>';return}
+    let html=`<h2 style="color:#c9d1d9;font-size:16px;margin-bottom:16px">Matches for ${txid.slice(0,16)}... (angle: ${d.query.screen_angle||'?'}°)</h2>`
+    html+=`<div class="match-row" style="border-color:#58a6ff;background:rgba(88,166,255,.05)">
+      <img src="/api/onchain/${txid}" onerror="this.style.opacity=0.1">
+      <div class="info">
+        <div class="txid" style="color:#58a6ff">QUERY: <a href="https://whatsonchain.com/tx/${txid}" target="_blank" style="color:#58a6ff;text-decoration:none">${txid}</a></div>
+        <div class="scores"><span class="score">Angle: <span class="val">${d.query.screen_angle||'?'}°</span></span></div>
+      </div>
+    </div>`
+    if(!d.matches.length){html+='<div class="empty">No other indexed images to compare</div>'}
+    else{html+=d.matches.slice(0,20).map(m=>{
+      const nccClass=m.ncc!=null?(m.ncc>0.8?'good':m.ncc>0.5?'warn':''):''
+      const angClass=m.angle_distance!=null?(m.angle_distance<15?'good':m.angle_distance<30?'warn':''):''
+      return `<div class="match-row">
+        <img src="/api/onchain/${m.txid}" onerror="this.style.opacity=0.1">
+        <div class="info">
+          <div class="txid"><a href="https://whatsonchain.com/tx/${m.txid}" target="_blank" style="color:#58a6ff;text-decoration:none">${m.txid}</a></div>
+          <div class="scores">
+            <span class="score ${nccClass}">NCC: <span class="val">${m.ncc!=null?m.ncc:'?'}</span></span>
+            <span class="score ${angClass}">Angle diff: <span class="val">${m.angle_distance!=null?m.angle_distance+'°':'?'}</span></span>
+            <span class="score">Hu dist: <span class="val">${m.hu_distance!=null?m.hu_distance:'?'}</span></span>
+            <span class="score">Stroke diff: <span class="val">${m.stroke_diff!=null?m.stroke_diff:'?'}</span></span>
+          </div>
+        </div>
+      </div>`
+    }).join('')}
+    document.getElementById('results').innerHTML=html
+  })
+}
+
+loadResults()
+</script>
+</body>
+</html>

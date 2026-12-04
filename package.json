@@ -1,0 +1,24 @@
+{
+  "name": "corner-compare",
+  "version": "1.0.0",
+  "description": "Print-level analysis and comparison of onchain card corner images (CORNER protocol).",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/axiemaid/corner-compare.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/axiemaid/corner-compare/issues"
+  },
+  "homepage": "https://github.com/axiemaid/corner-compare#readme",
+  "dependencies": {
+    "express": "^5.3.0"
+  }
+}
