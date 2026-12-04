@@ -1,7 +1,7 @@
 """
 Corner Morphology — extract print-level features from card corner images.
 
-Input: aligned 900×900 image (from corner-align)
+Input: aligned 1200×1200 image (from corner-align)
 Output: morphology fingerprint (NCC similarity + Hu moments + stroke stats)
 
 The card corner contains:
@@ -24,19 +24,19 @@ import cv2
 import json
 import os
 
-# Corner-aligned frame is 900×900
-# Corner center is at (450, 315) — 30% from top, centered horizontally
+# Corner-aligned frame is 1200×1200
+# Border corner anchor at (360, 900) — 30% from top, centered horizontally
 # Art border occupies roughly the upper 60% of the frame
 # Card code sits just inside the art border, around 40-55% height
 # Physical card edge is in the bottom 25%
 
 # Region definitions in the 900×900 aligned frame
 REGIONS = {
-    'full':       (0, 900, 0, 900),      # entire frame
-    'art_border': (50, 520, 50, 850),     # inner art border area
-    'code':       (350, 500, 200, 700),   # card code text area
-    'artwork':    (50, 350, 50, 850),     # halftone artwork above code
-    'card_edge':  (650, 900, 0, 900),     # physical card edge area
+    'full':       (0, 1200, 0, 1200),      # entire frame
+    'art_border': (300, 1000, 200, 1100),  # art border around anchor (360,900)
+    'code':       (450, 650, 700, 1100),   # card code below/right of border
+    'artwork':    (400, 800, 300, 900),    # halftone artwork inside border
+    'card_edge':  (0, 300, 900, 1200),    # physical card edge (left/bottom)
 }
 
 
@@ -57,7 +57,7 @@ def extract_morphology(aligned_bgr, black_channel=None):
 
     Args:
         aligned_bgr: (900, 900, 3) BGR — aligned corner image
-        black_channel: optional (900, 900) — pre-extracted black channel
+        black_channel: optional (1200, 1200) — pre-extracted black channel
 
     Returns:
         dict with per-region features:

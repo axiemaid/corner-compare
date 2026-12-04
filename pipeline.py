@@ -10,7 +10,7 @@ Given a CORNER txid:
 5. Compare against all indexed corner images
 
 No alignment step — CORNER images are already aligned by corner-suite
-before upload. They arrive as 900×900 canonical frames.
+before upload. They arrive as 1200×1200 canonical frames.
 
 Usage:
     # Process a single txid (fetch + fingerprint)
@@ -115,7 +115,7 @@ def fetch_corner_image(txid):
 def process_image(img_bgr, name):
     """Full pipeline: image → black → screen angle → morphology.
 
-    No alignment needed — CORNER images are pre-aligned 900×900.
+    No alignment needed — CORNER images are pre-aligned 1200×1200.
 
     Returns result dict and saves intermediate images.
     """
@@ -129,14 +129,11 @@ def process_image(img_bgr, name):
         'channels': img_bgr.shape[2] if img_bgr.ndim == 3 else 1,
     }
 
-    if h != 900 or w != 900:
-        # Resize to canonical if slightly off
-        if abs(h - 900) < 50 and abs(w - 900) < 50:
-            img_bgr = cv2.resize(img_bgr, (900, 900), interpolation=cv2.INTER_AREA)
-            result['steps']['0_image']['resized'] = True
-        else:
-            result['error'] = f'unexpected dimensions: {w}x{h} (expected 900x900)'
-            return result
+    # Always resize to canonical 1200x1200
+    if h != 1200 or w != 1200:
+        img_bgr = cv2.resize(img_bgr, (1200, 1200), interpolation=cv2.INTER_AREA)
+        result['steps']['0_image']['resized'] = True
+        h, w = 1200, 1200
 
     # Step 2: Black channel
     black = extract_black(img_bgr)
